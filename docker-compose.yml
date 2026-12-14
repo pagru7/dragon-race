@@ -6,4 +6,7 @@ services:
     container_name: dragon-race
     ports:
       - "${PORT:-8080}:80"
+    volumes:
+      - ./data:/app/data
+      - ./config/scoring-weights.json:/app/config/scoring-weights.json:ro
     restart: unless-stopped

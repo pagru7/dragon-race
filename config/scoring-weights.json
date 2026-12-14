@@ -1,0 +1,11 @@
+{
+  "shipDestroyed": 500,
+  "shipHit": 120,
+  "shotFired": -15,
+  "nitroOrbCollected": 75,
+  "plasmaOrbCollected": 100,
+  "barrelRoll": 40,
+  "survivalSecond": 5,
+  "accuracyBonusMax": 250,
+  "accuracyMinShots": 3
+}

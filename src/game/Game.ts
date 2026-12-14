@@ -9,8 +9,22 @@ import { InputManager } from './InputManager';
 import { FlightController, type FlightTelemetry } from './FlightController';
 import { ChaseCamera } from './ChaseCamera';
 import { ProjectileManager } from './ProjectileManager';
+import {
+  DEFAULT_SCORING_WEIGHTS,
+  calculateScore,
+  createEmptyRunStats,
+  type RunStats,
+  type ScoringWeights
+} from './Scoring';
+import {
+  fetchLeaderboard,
+  fetchScoringWeights,
+  getSavedPlayerName,
+  submitScore,
+  type LeaderboardEntry
+} from './LeaderboardApi';
 
-type GameState = 'playing' | 'crashing' | 'gameover';
+type GameState = 'playing' | 'paused' | 'crashing' | 'gameover';
 
 const MAX_PLASMA_SHOTS = 3;
 
@@ -36,8 +50,12 @@ export class Game {
   private totalOrbs = 0;
   private plasmaShots = MAX_PLASMA_SHOTS;
   private crashReason = 'Hiccup splashed into the sea!';
-  private gameOverReadyAt = 0;
   private lastTelemetry: FlightTelemetry | null = null;
+  private wasBarrelRolling = false;
+
+  private scoringWeights: ScoringWeights = { ...DEFAULT_SCORING_WEIGHTS };
+  private runStats: RunStats = createEmptyRunStats();
+  private cachedLeaderboard: LeaderboardEntry[] = [];
 
   private lastTime = performance.now();
   private rafId = 0;
@@ -71,11 +89,35 @@ export class Game {
     this.hud = new Hud(container, {
       onToggleInvertPitch: (inverted) => {
         this.input.invertPitch = inverted;
+      },
+      onSubmitScore: async (playerName) => {
+        const res = await submitScore(playerName, this.runStats);
+        this.cachedLeaderboard = res.entries;
+        return {
+          savedId: res.saved.id,
+          rank: res.rank,
+          entries: res.entries
+        };
+      },
+      onPlayAgain: () => {
+        this.restartGame();
+      },
+      onToggleLeaderboard: () => {
+        this.toggleLeaderboardModal();
       }
     });
 
     window.addEventListener('resize', this.onResize);
-    window.addEventListener('keydown', this.onAnyKeyDown);
+    window.addEventListener('keydown', this.onGlobalKeyDown);
+
+    // Load live scoring weights & initial leaderboard from backend
+    this.refreshServerConfig();
+  }
+
+  private async refreshServerConfig(): Promise<void> {
+    const [weights, entries] = await Promise.all([fetchScoringWeights(), fetchLeaderboard()]);
+    this.scoringWeights = weights;
+    this.cachedLeaderboard = entries;
   }
 
   public start(): void {
@@ -86,14 +128,33 @@ export class Game {
   public dispose(): void {
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.onResize);
-    window.removeEventListener('keydown', this.onAnyKeyDown);
+    window.removeEventListener('keydown', this.onGlobalKeyDown);
     this.input.dispose();
     this.renderer.dispose();
+  }
+
+  private toggleLeaderboardModal(): void {
+    if (this.gameState === 'playing') {
+      this.gameState = 'paused';
+      this.input.clear();
+      this.hud.showLeaderboardModal(this.cachedLeaderboard);
+      fetchLeaderboard().then((entries) => {
+        this.cachedLeaderboard = entries;
+        if (this.gameState === 'paused') {
+          this.hud.showLeaderboardModal(entries);
+        }
+      });
+    } else if (this.gameState === 'paused') {
+      this.gameState = 'playing';
+      this.hud.hideLeaderboardModal();
+      this.lastTime = performance.now();
+    }
   }
 
   private triggerCrash(reason: string): void {
     this.gameState = 'crashing';
     this.crashReason = reason;
+    this.input.clear();
     this.fallingRider = this.dragon.detachRider(this.scene);
 
     // Launch Hiccup upward and outward from the impact so he tumbles dramatically into the ocean
@@ -114,11 +175,37 @@ export class Game {
       .add(new THREE.Vector3(0, 7, 0));
   }
 
+  private enterGameOver(): void {
+    this.gameState = 'gameover';
+    this.runStats.shipsDestroyed = this.ships.getDestroyedCount();
+    const scoreResult = calculateScore(this.runStats, this.scoringWeights);
+
+    this.hud.showGameOver({
+      reason: this.crashReason,
+      stats: { ...this.runStats },
+      scoreResult,
+      defaultPlayerName: getSavedPlayerName(),
+      entries: this.cachedLeaderboard
+    });
+
+    // Refresh leaderboard + weights from server so Top 10 reflects other LAN players too
+    Promise.all([fetchScoringWeights(), fetchLeaderboard()]).then(([weights, entries]) => {
+      this.scoringWeights = weights;
+      this.cachedLeaderboard = entries;
+      if (this.gameState === 'gameover') {
+        this.hud.updateGameOverLeaderboard(entries);
+      }
+    });
+  }
+
   private restartGame(): void {
     this.gameState = 'playing';
     this.fallingRider = null;
     this.totalOrbs = 0;
     this.plasmaShots = MAX_PLASMA_SHOTS;
+    this.wasBarrelRolling = false;
+    this.runStats = createEmptyRunStats();
+    this.input.clear();
 
     this.dragon.reattachRider();
     this.flight.reset();
@@ -127,14 +214,47 @@ export class Game {
     this.ships.reset();
     this.projectiles.reset();
     this.hud.hideGameOver();
+    this.hud.hideLeaderboardModal();
 
     this.dragon.root.position.copy(this.flight.position);
     this.dragon.root.quaternion.copy(this.flight.quaternion);
+    this.lastTime = performance.now();
+
+    // Pick up any live scoring-weights.json edits for the new run
+    fetchScoringWeights().then((w) => {
+      this.scoringWeights = w;
+    });
   }
 
-  private readonly onAnyKeyDown = (event: KeyboardEvent): void => {
+  private readonly onGlobalKeyDown = (event: KeyboardEvent): void => {
     if (event.repeat) return;
-    if (this.gameState === 'gameover' && performance.now() >= this.gameOverReadyAt) {
+
+    const target = event.target;
+    const isTyping =
+      target instanceof HTMLElement &&
+      (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable);
+
+    if (isTyping) {
+      return;
+    }
+
+    if (event.code === 'KeyL' && (this.gameState === 'playing' || this.gameState === 'paused')) {
+      event.preventDefault();
+      this.toggleLeaderboardModal();
+      return;
+    }
+
+    if (event.code === 'Escape' && this.gameState === 'paused') {
+      event.preventDefault();
+      this.toggleLeaderboardModal();
+      return;
+    }
+
+    if (
+      this.gameState === 'gameover' &&
+      this.hud.isReadyForQuickRestart() &&
+      (event.code === 'Space' || event.code === 'Enter')
+    ) {
       event.preventDefault();
       this.restartGame();
     }
@@ -151,9 +271,19 @@ export class Game {
       const telemetry = this.flight.update(dt, inputState);
       this.lastTelemetry = telemetry;
 
+      // Track survival time & completed barrel roll starts
+      this.runStats.survivalSeconds += dt;
+      if (telemetry.isBarrelRolling && !this.wasBarrelRolling) {
+        this.runStats.barrelRolls += 1;
+      }
+      this.wasBarrelRolling = telemetry.isBarrelRolling;
+
       // Collect powerups: cyan orbs refill Nitro (+35%), fiery magenta-orange orbs refill Plasma (+1 shot)
       const powerupResult = this.powerups.update(dt, this.flight.position, this.flight.forward);
       this.totalOrbs = powerupResult.totalCollected;
+      this.runStats.nitroOrbsCollected += powerupResult.nitroOrbsNow;
+      this.runStats.plasmaOrbsCollected += powerupResult.plasmaOrbsNow;
+
       if (powerupResult.nitroGained > 0) {
         this.flight.addNitro(powerupResult.nitroGained);
         telemetry.nitro = Math.min(100, telemetry.nitro + powerupResult.nitroGained);
@@ -176,6 +306,7 @@ export class Game {
       if (inputState.fireTrigger) {
         if (this.plasmaShots > 0) {
           this.plasmaShots -= 1;
+          this.runStats.shotsFired += 1;
           const fireDir = aimTarget
             ? aimTarget.clone().sub(mouthOrigin).normalize()
             : this.flight.forward.clone();
@@ -193,6 +324,9 @@ export class Game {
 
       // Update plasma blasts & enemy fireballs
       const projResult = this.projectiles.update(dt, this.flight.position, this.ships, this.environment, true);
+      this.runStats.shotsHit += projResult.shipsHitNow;
+      this.runStats.shipsDestroyed = this.ships.getDestroyedCount();
+
       if (projResult.shipsDestroyedNow > 0) {
         this.hud.notifyEvent('Ship Destroyed!');
       } else if (projResult.shipsHitNow > 0) {
@@ -206,10 +340,13 @@ export class Game {
       this.chaseCamera.update(dt, this.flight, telemetry);
       this.environment.update(dt, this.flight.position);
       this.wind.update(this.flight.position, telemetry);
+
+      const liveScore = calculateScore(this.runStats, this.scoringWeights).totalScore;
       this.hud.update(
         telemetry,
+        liveScore,
         this.totalOrbs,
-        this.ships.getDestroyedCount(),
+        this.runStats.shipsDestroyed,
         this.plasmaShots,
         aimTarget !== null
       );
@@ -248,12 +385,10 @@ export class Game {
       if (this.fallingRider.position.y <= 0.45) {
         this.fallingRider.position.y = 0.2;
         this.environment.spawnWaterSplash(this.fallingRider.position.x, this.fallingRider.position.z);
-        this.gameState = 'gameover';
-        this.gameOverReadyAt = performance.now() + 400;
-        this.hud.showGameOver(this.totalOrbs, this.ships.getDestroyedCount(), this.crashReason);
+        this.enterGameOver();
       }
     } else if (this.gameState === 'gameover' && this.fallingRider) {
-      // Gentle bobbing in the waves while waiting for any key to restart
+      // Gentle bobbing in the waves while waiting for score entry / play again
       this.fallingRider.position.y = 0.15 + Math.sin(now * 0.004) * 0.22;
       this.ships.update(dt, this.fallingRider.position, false);
       this.projectiles.update(dt, this.fallingRider.position, this.ships, this.environment, false);

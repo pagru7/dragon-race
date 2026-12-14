@@ -5,6 +5,9 @@ node_modules/
 dist/
 dist-ssr/
 
+# Local SQLite leaderboard database
+data/
+
 # Logs
 npm-debug.log*
 yarn-debug.log*

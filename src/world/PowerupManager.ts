@@ -4,6 +4,8 @@ export type PowerupType = 'nitro' | 'plasma';
 
 export interface PowerupUpdateResult {
   collectedNow: number;
+  nitroOrbsNow: number;
+  plasmaOrbsNow: number;
   nitroGained: number;
   plasmaGained: number;
   totalCollected: number;
@@ -219,6 +221,8 @@ export class PowerupManager {
   public update(dt: number, dragonPos: THREE.Vector3, dragonForward: THREE.Vector3): PowerupUpdateResult {
     this.time += dt;
     let collectedNow = 0;
+    let nitroOrbsNow = 0;
+    let plasmaOrbsNow = 0;
     let nitroGained = 0;
     let plasmaGained = 0;
 
@@ -256,8 +260,10 @@ export class PowerupManager {
         collectedNow += 1;
         this.totalCollected += 1;
         if (orb.type === 'nitro') {
+          nitroOrbsNow += 1;
           nitroGained += NITRO_PER_ORB;
         } else {
+          plasmaOrbsNow += 1;
           plasmaGained += PLASMA_PER_ORB;
         }
         orb.popTimer = 0.22;
@@ -273,6 +279,8 @@ export class PowerupManager {
 
     return {
       collectedNow,
+      nitroOrbsNow,
+      plasmaOrbsNow,
       nitroGained,
       plasmaGained,
       totalCollected: this.totalCollected

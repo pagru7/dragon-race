@@ -69,7 +69,23 @@ export class InputManager {
     return this.pressed.has(code);
   }
 
+  public clear(): void {
+    this.pressed.clear();
+    this.pendingBarrelRoll = 0;
+    this.pendingFire = false;
+  }
+
+  private isTypingTarget(target: EventTarget | null): boolean {
+    if (!(target instanceof HTMLElement)) return false;
+    const tag = target.tagName;
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+  }
+
   private readonly onKeyDown = (event: KeyboardEvent): void => {
+    if (this.isTypingTarget(event.target)) {
+      return;
+    }
+
     const code = event.code;
 
     if (
