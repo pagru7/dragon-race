@@ -9,6 +9,8 @@ export interface FlightInputState {
   tuckDive: boolean;
   /** One-shot trigger: +1 = barrel roll left, -1 = barrel roll right, 0 = none */
   barrelRollTrigger: -1 | 0 | 1;
+  /** One-shot trigger: Ctrl pressed to fire a dragon plasma blast */
+  fireTrigger: boolean;
 }
 
 const DOUBLE_TAP_WINDOW_MS = 280;
@@ -18,7 +20,8 @@ export class InputManager {
   private lastLeftTap = 0;
   private lastRightTap = 0;
   private pendingBarrelRoll: -1 | 0 | 1 = 0;
-  public invertPitch = false;
+  private pendingFire = false;
+  public invertPitch = true;
 
   constructor() {
     window.addEventListener('keydown', this.onKeyDown);
@@ -49,13 +52,16 @@ export class InputManager {
 
     const barrelRollTrigger = this.pendingBarrelRoll;
     this.pendingBarrelRoll = 0;
+    const fireTrigger = this.pendingFire;
+    this.pendingFire = false;
 
     return {
       pitch,
       roll,
       boost,
       tuckDive,
-      barrelRollTrigger
+      barrelRollTrigger,
+      fireTrigger
     };
   }
 
@@ -71,7 +77,9 @@ export class InputManager {
       code === 'ArrowDown' ||
       code === 'ArrowLeft' ||
       code === 'ArrowRight' ||
-      code === 'Space'
+      code === 'Space' ||
+      code === 'ControlLeft' ||
+      code === 'ControlRight'
     ) {
       event.preventDefault();
     }
@@ -80,7 +88,9 @@ export class InputManager {
 
     const now = performance.now();
 
-    if (code === 'KeyQ') {
+    if (code === 'ControlLeft' || code === 'ControlRight') {
+      this.pendingFire = true;
+    } else if (code === 'KeyQ') {
       this.pendingBarrelRoll = 1;
     } else if (code === 'KeyE') {
       this.pendingBarrelRoll = -1;

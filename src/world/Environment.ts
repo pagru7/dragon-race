@@ -405,6 +405,35 @@ export class Environment {
     return false;
   }
 
+  public isBlockedAtWater(x: number, z: number, margin = 12): boolean {
+    for (const stack of this.seaStackColliders) {
+      const dx = x - stack.x;
+      const dz = z - stack.z;
+      const r = stack.baseRadius + margin;
+      if (dx * dx + dz * dz <= r * r) {
+        return true;
+      }
+    }
+
+    for (const arch of this.archColliders) {
+      const dx = x - arch.x;
+      const dz = z - arch.z;
+      const cos = Math.cos(-arch.rotY);
+      const sin = Math.sin(-arch.rotY);
+      const lx = dx * cos - dz * sin;
+      const lz = dx * sin + dz * cos;
+      for (const side of [-1, 1]) {
+        const pdx = lx - side * arch.majorRadius;
+        const r = arch.pillarRadius + margin;
+        if (pdx * pdx + lz * lz <= r * r) {
+          return true;
+        }
+      }
+    }
+
+    return false;
+  }
+
   public spawnWaterSplash(x: number, z: number): void {
     const group = new THREE.Group();
     group.position.set(x, 0.5, z);

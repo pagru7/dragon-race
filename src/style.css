@@ -219,12 +219,128 @@ canvas {
   transform: translateX(-50%) scale(1);
 }
 
-.nitro-wrapper {
+.pickup-toast.toast-plasma {
+  background: rgba(249, 115, 22, 0.28);
+  border-color: rgba(244, 114, 182, 0.85);
+  color: #ffe8d6;
+}
+
+.orb-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  margin-right: 6px;
+  vertical-align: middle;
+}
+
+.plasma-dot {
+  background: radial-gradient(circle, #ffd166 0%, #ff5a1f 55%, #d946ef 100%);
+  box-shadow: 0 0 8px rgba(255, 90, 31, 0.9);
+}
+
+.nitro-dot {
+  background: radial-gradient(circle, #a9f0ff 0%, #38bdf8 70%, #0ea5e9 100%);
+  box-shadow: 0 0 8px rgba(56, 189, 248, 0.9);
+}
+
+.reticle {
+  position: fixed;
+  left: 50%;
+  top: 47%;
+  width: 24px;
+  height: 24px;
+  transform: translate(-50%, -50%);
+  border: 1.5px solid rgba(255, 255, 255, 0.35);
+  border-radius: 50%;
+  pointer-events: none;
+  transition: border-color 0.14s ease, transform 0.14s ease, box-shadow 0.14s ease;
+}
+
+.reticle::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 4px;
+  height: 4px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.55);
+}
+
+.reticle.locked {
+  border-color: #c084fc;
+  transform: translate(-50%, -50%) scale(1.22);
+  box-shadow: 0 0 14px rgba(192, 132, 252, 0.75);
+}
+
+.reticle.locked::after {
+  background: #e9d5ff;
+}
+
+.reticle.hidden {
+  opacity: 0;
+}
+
+.meters-dock {
   position: fixed;
   left: 50%;
   bottom: 92px;
   transform: translateX(-50%);
-  width: 290px;
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+}
+
+.plasma-wrapper {
+  width: 196px;
+  background: rgba(11, 18, 30, 0.62);
+  backdrop-filter: blur(10px);
+  border: 1px solid rgba(192, 132, 252, 0.45);
+  border-radius: 12px;
+  padding: 8px 12px 10px;
+  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.plasma-wrapper.empty {
+  border-color: rgba(248, 113, 113, 0.78);
+}
+
+.plasma-wrapper.empty-flash {
+  box-shadow: 0 0 20px rgba(248, 113, 113, 0.65);
+}
+
+.plasma-count {
+  color: #d8b4fe;
+  font-variant-numeric: tabular-nums;
+}
+
+.plasma-wrapper.empty .plasma-count {
+  color: #fca5a5;
+  font-size: 10px;
+}
+
+.plasma-pips {
+  display: flex;
+  gap: 8px;
+}
+
+.plasma-pip {
+  flex: 1;
+  height: 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.12);
+  transition: background 0.16s ease, box-shadow 0.16s ease;
+}
+
+.plasma-pip.filled {
+  background: linear-gradient(90deg, #a855f7 0%, #e879f9 55%, #7dd3fc 100%);
+  box-shadow: 0 0 12px rgba(192, 132, 252, 0.75);
+}
+
+.nitro-wrapper {
+  width: 260px;
   background: rgba(11, 18, 30, 0.62);
   backdrop-filter: blur(10px);
   border: 1px solid rgba(139, 92, 246, 0.45);

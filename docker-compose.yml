@@ -1,0 +1,9 @@
+services:
+  dragon-race:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: dragon-race
+    ports:
+      - "${PORT:-8080}:80"
+    restart: unless-stopped
