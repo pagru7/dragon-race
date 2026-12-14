@@ -5,8 +5,12 @@ services:
       dockerfile: Dockerfile
     container_name: dragon-race
     ports:
+<<<<<<< HEAD
       - "${PORT:-8080}:80"
     volumes:
       - ./data:/app/data
       - ./config/scoring-weights.json:/app/config/scoring-weights.json:ro
+=======
+      - "8082:80"
+>>>>>>> 101916344992b51a686f7d6be773deb9380af025
     restart: unless-stopped
